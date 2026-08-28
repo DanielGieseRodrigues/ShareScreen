@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShareTube</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<style>
+  :root{
+    --bg:#0e1015; --panel:#171a21; --panel-2:#1e222b; --line:#2a2f3a;
+    --tx:#e6e9ef; --tx-dim:#9aa3b2; --accent:#5b8cff; --ok:#3ecf8e; --warn:#f0b429; --bad:#f0506e;
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);
+    font:14px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif;}
+  header{display:flex;align-items:center;gap:12px;padding:12px 18px;
+    border-bottom:1px solid var(--line);background:var(--panel);}
+  .logo{font-weight:700;font-size:16px;letter-spacing:-.2px}
+  .logo span{color:var(--accent)}
+  .spacer{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;
+    background:var(--panel-2);border:1px solid var(--line);font-size:12px;color:var(--tx-dim)}
+  .dot{width:7px;height:7px;border-radius:99px;background:var(--tx-dim)}
+  .dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)}
+
+  main{max-width:1500px;margin:0 auto;padding:18px;display:grid;gap:18px;
+    grid-template-columns:320px 1fr}
+  @media (max-width:900px){main{grid-template-columns:1fr}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .card h2{margin:0 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--tx-dim)}
+  .card p.hint{margin:0 0 12px;font-size:12px;color:var(--tx-dim)}
+
+  .code-box{display:flex;gap:8px;margin-bottom:16px}
+  .code-box input{flex:1;font:600 18px/1 ui-monospace,Consolas,monospace;letter-spacing:1px;
+    background:var(--panel-2);border:1px solid var(--line);color:var(--tx);
+    border-radius:8px;padding:11px 12px;min-width:0}
+  input,select,button{font-family:inherit}
+  input.txt{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--tx);
+    border-radius:8px;padding:10px 12px;font-size:14px}
+  input.txt::placeholder{color:#5c6474}
+  button{background:var(--panel-2);border:1px solid var(--line);color:var(--tx);
+    border-radius:8px;padding:10px 14px;cursor:pointer;font-size:13px;font-weight:600}
+  button:hover:not(:disabled){border-color:#3d4553;background:#242935}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover:not(:disabled){background:#7aa1ff;border-color:#7aa1ff}
+  button.danger{background:transparent;border-color:#5c2733;color:var(--bad)}
+  button.danger:hover:not(:disabled){background:#2a171d;border-color:var(--bad)}
+  .row{display:flex;gap:8px}
+  .stack{display:grid;gap:10px}
+  hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
+
+  label.field{display:block;font-size:12px;color:var(--tx-dim);margin-bottom:5px}
+  select.txt{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--tx);
+    border-radius:8px;padding:10px 12px;font-size:14px}
+
+  .peers{display:grid;gap:6px;margin-top:4px}
+  .peer{display:flex;align-items:center;gap:8px;font-size:12px;
+    background:var(--panel-2);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
+  .peer code{font-family:ui-monospace,Consolas,monospace;color:var(--tx)}
+  .empty{font-size:12px;color:#5c6474;font-style:italic;padding:4px 0}
+
+  .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));align-content:start}
+  @media (max-width:900px){.grid{grid-template-columns:1fr}}
+  .tile{background:#000;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;position:relative}
+  .tile video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#000}
+  .tile .bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;
+    padding:8px 10px;background:linear-gradient(transparent,rgba(0,0,0,.85));font-size:11px;
+    font-family:ui-monospace,Consolas,monospace;color:#cfd6e4}
+  .tile .bar .t{font-family:"Segoe UI",sans-serif;font-weight:600;color:#fff;white-space:nowrap}
+  .tile .bar .m{color:#9aa3b2}
+  .tile .bar .m b{color:#e6e9ef;font-weight:600}
+  .tile.local{border-color:#2f3a52}
+  .badge{position:absolute;top:10px;left:10px;font-size:10px;font-weight:700;letter-spacing:.7px;
+    text-transform:uppercase;background:rgba(0,0,0,.65);border:1px solid var(--line);
+    padding:3px 8px;border-radius:99px;color:#cfd6e4}
+  .badge.live{background:rgba(240,80,110,.85);border-color:transparent;color:#fff}
+  .relay{color:var(--warn)} .direct{color:var(--ok)}
+
+  .placeholder{display:grid;place-items:center;min-height:340px;border:1px dashed var(--line);
+    border-radius:var(--radius);color:#5c6474;text-align:center;padding:30px;line-height:1.8}
+  .placeholder b{color:var(--tx-dim);font-weight:600}
+
+  .log{margin-top:14px;font:11px/1.6 ui-monospace,Consolas,monospace;color:#6f7889;
+    max-height:130px;overflow:auto;background:var(--panel-2);border:1px solid var(--line);
+    border-radius:8px;padding:9px 11px;white-space:pre-wrap;word-break:break-word}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel-2);
+    border:1px solid var(--line);border-radius:8px;padding:10px 16px;font-size:13px;
+    opacity:0;pointer-events:none;transition:opacity .2s;z-index:50}
+  .toast.on{opacity:1}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Share<span>Tube</span></div>
+  <div class="pill"><span class="dot" id="netDot"></span><span id="netTxt">conectando ao signaling...</span></div>
+  <div class="spacer"></div>
+  <div class="pill" id="upPill" style="display:none"><span id="upTxt"></span></div>
+</header>
+
+<main>
+  <div>
+    <div class="card">
+      <h2>Seu codigo</h2>
+      <p class="hint">Manda isso pros seus amigos (Discord, WhatsApp, o que for).</p>
+      <div class="code-box">
+        <input id="myId" readonly value="...">
+        <button id="copyBtn" title="Copiar">Copiar</button>
+      </div>
+
+      <label class="field">Conectar no codigo de alguem</label>
+      <div class="row" style="margin-bottom:4px">
+        <input class="txt" id="peerInput" placeholder="st-xxxxxx" autocomplete="off" spellcheck="false" style="flex:1">
+        <button class="primary" id="connectBtn" style="flex:0 0 auto">Conectar</button>
+      </div>
+
+      <hr class="sep">
+
+      <h2>Conectados</h2>
+      <div class="peers" id="peerList"><div class="empty">ninguem ainda</div></div>
+
+      <hr class="sep">
+
+      <h2>Transmitir</h2>
+      <div class="stack">
+        <div>
+          <label class="field">Qualidade</label>
+          <select class="txt" id="quality">
+            <option value="1280x720x30x4000000" selected>720p / 30fps / 4 Mbps (recomendado)</option>
+            <option value="1280x720x30x2500000">720p / 30fps / 2,5 Mbps (upload fraco)</option>
+            <option value="1280x720x60x6000000">720p / 60fps / 6 Mbps</option>
+            <option value="1920x1080x30x6000000">1080p / 30fps / 6 Mbps</option>
+            <option value="1920x1080x60x9000000">1080p / 60fps / 9 Mbps</option>
+          </select>
+        </div>
+        <button class="primary" id="shareBtn">Compartilhar tela + audio</button>
+        <button class="danger" id="stopBtn" disabled>Parar transmissao</button>
+      </div>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <div class="grid" id="grid">
+    <div class="placeholder" id="placeholder">
+      Nenhuma stream ainda.<br>
+      Manda seu codigo pro seu amigo, ou cola o dele em <b>Conectar</b>.<br>
+      Depois e so clicar em <b>Compartilhar tela + audio</b>.
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   ShareTube - screen share P2P (WebRTC), sem servidor proprio.
+   Signaling: servidor publico do PeerJS. Midia: direto peer-a-peer.
+   ============================================================ */
+
+const ICE = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    // Relay publico gratuito (fallback pra quem esta atras de CGNAT).
+    { urls: 'turn:openrelay.metered.ca:80',                username:'openrelayproject', credential:'openrelayproject' },
+    { urls: 'turn:openrelay.metered.ca:443',               username:'openrelayproject', credential:'openrelayproject' },
+    { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username:'openrelayproject', credential:'openrelayproject' }
+  ],
+  iceCandidatePoolSize: 10
+};
+
+const $ = id => document.getElementById(id);
+const dataConns = new Map();   // peerId -> DataConnection
+const outCalls  = new Map();   // peerId -> MediaConnection (o que EU envio)
+const inTiles   = new Map();   // peerId -> {el, video, call}
+let peer = null, localStream = null, localTile = null;
+
+/* ---------------- utilidades de UI ---------------- */
+function log(msg){
+  const el = $('log');
+  const t = new Date().toLocaleTimeString('pt-BR', { hour12:false });
+  el.textContent += '[' + t + '] ' + msg + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+let toastTimer;
+function toast(msg){
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 2600);
+}
+function setNet(state, txt){
+  $('netDot').className = 'dot ' + state;
+  $('netTxt').textContent = txt;
+}
+function shortId(){
+  return 'st-' + Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g, 'x');
+}
+function fmtBits(bps){
+  if (!bps || bps < 1000) return '0 kbps';
+  if (bps < 1e6) return Math.round(bps / 1e3) + ' kbps';
+  return (bps / 1e6).toFixed(1) + ' Mbps';
+}
+function refreshPeerList(){
+  const list = $('peerList');
+  if (dataConns.size === 0){ list.innerHTML = '<div class="empty">ninguem ainda</div>'; return; }
+  list.innerHTML = '';
+  for (const id of dataConns.keys()){
+    const d = document.createElement('div');
+    d.className = 'peer';
+    d.innerHTML = '<span class="dot ok"></span><code></code>' +
+                  '<span style="color:#5c6474"></span>';
+    d.querySelector('code').textContent = id;
+    d.querySelectorAll('span')[1].textContent = outCalls.has(id) ? '/ enviando' : '';
+    list.appendChild(d);
+  }
+}
+function syncPlaceholder(){
+  $('placeholder').style.display = (inTiles.size || localTile) ? 'none' : 'grid';
+}
+
+/* ---------------- boot do peer ---------------- */
+function boot(id){
+  peer = new Peer(id, { config: ICE, debug: 1 });
+
+  peer.on('open', myId => {
+    $('myId').value = myId;
+    setNet('ok', 'pronto');
+    log('conectado ao signaling como ' + myId);
+  });
+
+  peer.on('error', err => {
+    if (err.type === 'unavailable-id'){ log('codigo em uso, gerando outro...'); boot(shortId()); return; }
+    if (err.type === 'peer-unavailable'){ toast('Codigo nao encontrado ou offline'); log('peer nao encontrado'); return; }
+    setNet('bad', 'erro: ' + err.type);
+    log('ERRO ' + err.type + ' - ' + err.message);
+  });
+
+  peer.on('disconnected', () => { setNet('warn', 'reconectando...'); peer.reconnect(); });
+
+  // alguem conectou em mim
+  peer.on('connection', conn => {
+    conn.on('open', () => {
+      registerConn(conn);
+      log('entrou: ' + conn.peer);
+      if (localStream) callPeer(conn.peer);   // ja estou transmitindo -> manda pra ele
+    });
+  });
+
+  // alguem esta me mandando video
+  peer.on('call', call => {
+    call.answer();                            // recebo sem enviar nada de volta neste call
+    call.on('stream', stream => addRemoteTile(call.peer, stream, call));
+    call.on('close', () => removeRemoteTile(call.peer));
+    log('recebendo stream de ' + call.peer);
+  });
+}
+
+function registerConn(conn){
+  dataConns.set(conn.peer, conn);
+  conn.on('close', () => {
+    dataConns.delete(conn.peer);
+    outCalls.delete(conn.peer);
+    removeRemoteTile(conn.peer);
+    refreshPeerList();
+    log('saiu: ' + conn.peer);
+  });
+  refreshPeerList();
+}
+
+/* ---------------- conectar em alguem ---------------- */
+$('connectBtn').onclick = () => {
+  const target = $('peerInput').value.trim().toLowerCase();
+  if (!target) return;
+  if (!peer){ toast('Ainda conectando ao signaling'); return; }
+  if (target === peer.id){ toast('Esse e o seu proprio codigo'); return; }
+  if (dataConns.has(target)){ toast('Ja conectado'); return; }
+  log('conectando em ' + target + '...');
+  const conn = peer.connect(target, { reliable:true });
+  conn.on('open', () => {
+    registerConn(conn);
+    log('conectado em ' + target);
+    toast('Conectado!');
+    if (localStream) callPeer(target);
+  });
+  conn.on('error', e => log('falha na conexao: ' + e));
+};
+$('peerInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('connectBtn').click(); });
+
+$('copyBtn').onclick = async () => {
+  try { await navigator.clipboard.writeText($('myId').value); toast('Codigo copiado'); }
+  catch(e){ $('myId').select(); document.execCommand('copy'); toast('Codigo copiado'); }
+};
+
+/* ---------------- captura de tela ---------------- */
+$('shareBtn').onclick = async () => {
+  const parts = $('quality').value.split('x').map(Number);
+  const w = parts[0], h = parts[1], fps = parts[2], bitrate = parts[3];
+  try {
+    localStream = await navigator.mediaDevices.getDisplayMedia({
+      video: { width:{ ideal:w }, height:{ ideal:h }, frameRate:{ ideal:fps, max:fps } },
+      // audio do sistema: no Windows o Chrome mostra "Compartilhar audio do sistema"
+      audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false,
+               sampleRate:48000, channelCount:2 }
+    });
+  } catch(e){
+    if (e.name !== 'NotAllowedError') log('falha na captura: ' + e.message);
+    return;
+  }
+
+  const vt = localStream.getVideoTracks()[0];
+  vt.contentHint = 'motion';                 // prioriza fluidez sobre nitidez (ideal p/ jogo)
+  vt.onended = stopShare;                    // usuario clicou "Parar de compartilhar" do Chrome
+
+  const hasAudio = localStream.getAudioTracks().length > 0;
+  log('transmitindo ' + w + 'x' + h + '@' + fps + ' / ' + fmtBits(bitrate) +
+      ' / audio: ' + (hasAudio ? 'sim' : 'NAO'));
+  if (!hasAudio) toast('Sem audio - escolha "Tela inteira" e marque "Compartilhar audio do sistema"');
+
+  addLocalTile(localStream);
+  $('shareBtn').disabled = true;
+  $('stopBtn').disabled = false;
+  $('quality').disabled = true;
+
+  for (const id of dataConns.keys()) callPeer(id);
+  refreshPeerList();
+};
+
+function callPeer(peerId){
+  if (!localStream || outCalls.has(peerId)) return;
+  const call = peer.call(peerId, localStream);
+  outCalls.set(peerId, call);
+  call.on('close', () => { outCalls.delete(peerId); refreshPeerList(); });
+  // o RTCPeerConnection so tem senders depois que a negociacao comeca
+  setTimeout(() => applyEncoding(call), 800);
+  log('enviando stream para ' + peerId);
+  refreshPeerList();
+}
+
+/* forca bitrate/fps - o default do WebRTC pra screen share e conservador demais e borra */
+async function applyEncoding(call){
+  const pc = call.peerConnection;
+  if (!pc) return;
+  const parts = $('quality').value.split('x').map(Number);
+  const fps = parts[2], bitrate = parts[3];
+  const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+  if (!sender) return;
+  const params = sender.getParameters();
+  if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+  params.encodings[0].maxBitrate   = bitrate;
+  params.encodings[0].maxFramerate = fps;
+  params.degradationPreference     = 'maintain-framerate';
+  try { await sender.setParameters(params); log('bitrate travado em ' + fmtBits(bitrate)); }
+  catch(e){ log('nao deu pra fixar bitrate: ' + e.message); }
+}
+
+function stopShare(){
+  if (localStream){ localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  for (const call of outCalls.values()) call.close();
+  outCalls.clear();
+  if (localTile){ localTile.remove(); localTile = null; }
+  $('shareBtn').disabled = false;
+  $('stopBtn').disabled = true;
+  $('quality').disabled = false;
+  $('upPill').style.display = 'none';
+  refreshPeerList();
+  syncPlaceholder();
+  log('transmissao encerrada');
+}
+$('stopBtn').onclick = stopShare;
+
+/* ---------------- tiles de video ---------------- */
+function makeTile(title, badgeTxt, badgeClass){
+  const el = document.createElement('div');
+  el.className = 'tile';
+  el.innerHTML =
+    '<div class="badge ' + (badgeClass || '') + '"></div>' +
+    '<video autoplay playsinline></video>' +
+    '<div class="bar"><span class="t"></span><span class="m"></span></div>';
+  el.querySelector('.badge').textContent = badgeTxt;
+  el.querySelector('.bar .t').textContent = title;
+  return el;
+}
+
+function addLocalTile(stream){
+  localTile = makeTile('Voce (previa)', 'ao vivo', 'live');
+  localTile.classList.add('local');
+  const v = localTile.querySelector('video');
+  v.srcObject = stream;
+  v.muted = true;                            // nunca tocar o proprio audio (eco)
+  $('grid').prepend(localTile);
+  syncPlaceholder();
+}
+
+function addRemoteTile(peerId, stream, call){
+  removeRemoteTile(peerId);
+  const el = makeTile(peerId, 'recebendo');
+  const v = el.querySelector('video');
+  v.srcObject = stream;
+  v.play().catch(() => {
+    const b = document.createElement('button');
+    b.textContent = 'Clique para ativar o som';
+    b.style.cssText = 'position:absolute;right:10px;bottom:44px;z-index:3';
+    b.onclick = () => { v.muted = false; v.play(); b.remove(); };
+    el.appendChild(b);
+  });
+  $('grid').appendChild(el);
+  inTiles.set(peerId, { el:el, video:v, call:call });
+  syncPlaceholder();
+}
+
+function removeRemoteTile(peerId){
+  const t = inTiles.get(peerId);
+  if (t){ t.el.remove(); inTiles.delete(peerId); syncPlaceholder(); }
+}
+
+/* ---------------- telemetria (e aqui que a gente valida "tempo real") ---------------- */
+const prev = new Map();
+
+setInterval(async () => {
+  // --- streams que estou recebendo ---
+  for (const entry of inTiles){
+    const peerId = entry[0], t = entry[1];
+    const pc = t.call && t.call.peerConnection;
+    if (!pc) continue;
+    let stats;
+    try { stats = await pc.getStats(); } catch(e){ continue; }
+
+    let bytes=0, fps=0, w=0, h=0, jitterDelay=0, jitterCount=0, rtt=0, route='', frozen=0;
+    stats.forEach(r => {
+      if (r.type === 'inbound-rtp' && r.kind === 'video'){
+        bytes = r.bytesReceived || 0;
+        fps   = r.framesPerSecond || 0;
+        w     = r.frameWidth || 0;
+        h     = r.frameHeight || 0;
+        frozen = r.freezeCount || 0;
+        jitterDelay = r.jitterBufferDelay || 0;
+        jitterCount = r.jitterBufferEmittedCount || 0;
+      }
+      if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated){
+        rtt = (r.currentRoundTripTime || 0) * 1000;
+      }
+      if (r.type === 'local-candidate' && r.candidateType === 'relay') route = 'relay';
+      if (r.type === 'remote-candidate' && r.candidateType === 'relay') route = 'relay';
+    });
+
+    const p = prev.get(peerId) || { bytes:0, ts:Date.now() - 1000 };
+    const now = Date.now();
+    const bps = Math.max(0, (bytes - p.bytes) * 8 / ((now - p.ts) / 1000));
+    prev.set(peerId, { bytes:bytes, ts:now });
+
+    const jbMs = jitterCount ? (jitterDelay / jitterCount) * 1000 : 0;
+    const est  = Math.round(rtt / 2 + jbMs + 25);   // rede + buffer + encode/decode aproximado
+
+    const routeTxt = route === 'relay'
+      ? '<span class="relay">via relay</span>'
+      : '<span class="direct">direto</span>';
+
+    t.el.querySelector('.bar .m').innerHTML =
+      w + 'x' + h + ' / <b>' + Math.round(fps) + 'fps</b> / ' + fmtBits(bps) +
+      ' / latencia ~<b>' + est + 'ms</b> ' +
+      '<span style="opacity:.55">(rtt ' + Math.round(rtt) + ' + buffer ' + Math.round(jbMs) + ')</span> / ' +
+      routeTxt + (frozen ? ' / <span class="relay">' + frozen + ' travadas</span>' : '');
+  }
+
+  // --- o que estou enviando (upload total) ---
+  if (localStream && outCalls.size){
+    let total = 0, sentH = 0, sentFps = 0;
+    for (const entry of outCalls){
+      const peerId = entry[0], call = entry[1];
+      const pc = call.peerConnection;
+      if (!pc) continue;
+      let stats;
+      try { stats = await pc.getStats(); } catch(e){ continue; }
+      let bytes = 0;
+      stats.forEach(r => {
+        if (r.type === 'outbound-rtp' && r.kind === 'video'){
+          bytes = r.bytesSent || 0;
+          sentH = r.frameHeight || sentH;
+          sentFps = r.framesPerSecond || sentFps;
+        }
+      });
+      const key = 'out:' + peerId;
+      const p = prev.get(key) || { bytes:0, ts:Date.now() - 1000 };
+      const now = Date.now();
+      total += Math.max(0, (bytes - p.bytes) * 8 / ((now - p.ts) / 1000));
+      prev.set(key, { bytes:bytes, ts:now });
+    }
+    $('upPill').style.display = '';
+    $('upTxt').textContent =
+      'sub ' + fmtBits(total) + ' para ' + outCalls.size +
+      (outCalls.size === 1 ? ' pessoa' : ' pessoas') +
+      (sentFps ? ' / ' + sentH + 'p ' + Math.round(sentFps) + 'fps' : '');
+    if (localTile){
+      localTile.querySelector('.bar .m').textContent =
+        'enviando ' + fmtBits(total) + ' / ' + outCalls.size +
+        (outCalls.size === 1 ? ' espectador' : ' espectadores');
+    }
+  }
+}, 1000);
+
+/* ---------------- start ---------------- */
+if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){
+  setNet('bad', 'navegador sem suporte');
+  log('Este navegador nao suporta captura de tela. Use Chrome ou Edge.');
+} else if (!window.isSecureContext){
+  setNet('bad', 'precisa de HTTPS');
+  log('Abra a pagina por https:// ou http://localhost - file:// nao permite capturar a tela.');
+} else {
+  boot(shortId());
+}
+window.addEventListener('beforeunload', () => { try { if (peer) peer.destroy(); } catch(e){} });
+</script>
+</body>
+</html>

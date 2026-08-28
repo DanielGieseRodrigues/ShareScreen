@@ -1,0 +1,9 @@
+# temporarios
+*.log
+_check.js
+.DS_Store
+Thumbs.db
+
+# se um dia virar Electron
+node_modules/
+dist/
